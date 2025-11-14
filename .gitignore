@@ -1,0 +1,37 @@
+# Environment configuration (contains sensitive tokens)
+.env
+
+# Logs
+*.log
+training_automation.log
+automation.out
+
+# CodeAssist repository (cloned during setup)
+codeassist/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+.env.tmp
