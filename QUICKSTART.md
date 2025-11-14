@@ -2,18 +2,30 @@
 
 Get CodeAssist automation running in 3 simple steps:
 
+## 🆕 Full Automation Available!
+
+Want **zero manual intervention**? Enable full automation mode to have AI automatically solve problems! See step 2 below or read [FULL_AUTOMATION.md](FULL_AUTOMATION.md).
+
 ## Prerequisites
 
 - Linux or macOS
 - Internet connection
+- Chrome/Chromium (for full automation mode only)
 
 ## Step 1: Setup (One-time)
 
 ```bash
 ./setup.sh
+
+# Install Python dependencies
+pip3 install -r requirements.txt
+
+# For full automation mode, install Chrome:
+# Ubuntu/Debian: sudo apt install chromium-browser chromium-chromedriver
+# macOS: brew install --cask google-chrome && brew install chromedriver
 ```
 
-This installs Docker, Python, UV package manager, and clones CodeAssist.
+This installs Docker, Python, UV package manager, clones CodeAssist, and (optionally) browser automation tools.
 
 **Expected time**: 5-10 minutes
 
@@ -33,8 +45,20 @@ Configuration options:
 - **Training Interval**: How long to run before training (default: 30 minutes)
 - **Max Cycles**: How many training cycles (default: 10, use 0 for infinite)
 - **Auto-upload**: Upload to HuggingFace after training (default: yes)
+- **🆕 Full Automation**: Auto-solve problems with AI (default: no)
+- **Problem Difficulty**: easy/medium/hard/mixed (if full automation enabled)
+- **Max Problems/Cycle**: How many to solve per cycle
 
 **Expected time**: 2-3 minutes
+
+### Enable Full Automation
+
+When prompted "Enable full automation?", answer **true** to enable hands-free operation:
+```
+Enable full automation (auto-solve problems)? true
+Problem difficulty (easy/medium/hard/mixed): mixed
+Max problems per cycle: 10
+```
 
 ## Step 3: Run
 
@@ -71,10 +95,18 @@ The automation will:
 
 ## What Happens During Automation
 
+### Manual Mode (Default)
 1. **CodeAssist starts** → Web interface opens at localhost:3000
 2. **You code** → Work on programming problems for 30 minutes (or your configured interval)
 3. **Training triggers automatically** → Model learns from your edits
 4. **Process repeats** → Continues for configured number of cycles
+
+### Full Automation Mode
+1. **CodeAssist starts** → Web interface opens at localhost:3000
+2. **AI solves problems automatically** → Browser automation selects, codes, and submits
+3. **Training triggers automatically** → Model learns from AI interactions
+4. **Process repeats** → Continues for configured number of cycles
+5. **Zero manual intervention needed** → Let it run!
 
 ## Monitoring
 

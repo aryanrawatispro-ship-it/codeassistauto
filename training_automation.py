@@ -42,7 +42,10 @@ class CodeAssistAutomation:
             'training_interval': 1800,  # 30 minutes default
             'max_cycles': 10,
             'auto_upload': True,
-            'huggingface_token': os.getenv('HUGGINGFACE_TOKEN', '')
+            'huggingface_token': os.getenv('HUGGINGFACE_TOKEN', ''),
+            'full_automation': False,  # Auto-solve problems
+            'problem_difficulty': 'mixed',  # easy, medium, hard, or mixed
+            'max_problems_per_cycle': 10  # Max problems to solve per cycle
         }
 
         if os.path.exists(config_file):
@@ -62,6 +65,12 @@ class CodeAssistAutomation:
                             config['auto_upload'] = value.lower() == 'true'
                         elif key == 'huggingface_token':
                             config['huggingface_token'] = value
+                        elif key == 'full_automation':
+                            config['full_automation'] = value.lower() == 'true'
+                        elif key == 'problem_difficulty':
+                            config['problem_difficulty'] = value
+                        elif key == 'max_problems_per_cycle':
+                            config['max_problems_per_cycle'] = int(value)
 
         # Set environment variable for subprocess
         if config['huggingface_token']:
@@ -147,6 +156,44 @@ class CodeAssistAutomation:
             logger.error(f"Error triggering training: {e}")
             return False
 
+    def run_auto_solver(self):
+        """Run the auto-solver to solve problems automatically"""
+        logger.info("Starting auto-solver...")
+
+        try:
+            # Import and run auto_solver
+            import auto_solver
+
+            solver = auto_solver.CodeAssistAutoSolver(
+                headless=True,
+                problem_difficulty=self.config.get('problem_difficulty', 'mixed')
+            )
+
+            # Setup driver
+            if not solver.setup_driver():
+                logger.error("Failed to setup auto-solver driver")
+                return False
+
+            # Login
+            time.sleep(5)  # Wait for CodeAssist to be fully ready
+            if not solver.login():
+                logger.warning("Auto-solver login failed, continuing anyway...")
+
+            # Run continuous solving
+            solver.continuous_solve(
+                duration_seconds=self.config['training_interval'],
+                problems_per_session=self.config.get('max_problems_per_cycle', 10)
+            )
+
+            # Cleanup
+            solver.cleanup()
+
+            return True
+
+        except Exception as e:
+            logger.error(f"Auto-solver error: {e}")
+            return False
+
     def run_cycle(self):
         """Run a single training cycle"""
         logger.info(f"=== Starting Training Cycle {self.cycle_count + 1} ===")
@@ -155,9 +202,27 @@ class CodeAssistAutomation:
         if not self.start_codeassist():
             return False
 
-        # Wait for the training interval
-        logger.info(f"Running for {self.config['training_interval']} seconds before training...")
-        time.sleep(self.config['training_interval'])
+        # Wait for CodeAssist to be ready
+        logger.info("Waiting for CodeAssist to initialize...")
+        time.sleep(10)
+
+        # Run auto-solver if full automation is enabled
+        if self.config.get('full_automation', False):
+            logger.info(f"Full automation enabled - auto-solving problems for {self.config['training_interval']} seconds...")
+
+            # Run auto-solver in parallel with CodeAssist
+            import threading
+            solver_thread = threading.Thread(target=self.run_auto_solver, daemon=False)
+            solver_thread.start()
+
+            # Wait for auto-solver to complete or timeout
+            solver_thread.join(timeout=self.config['training_interval'] + 60)
+
+        else:
+            # Manual mode - just wait
+            logger.info(f"Manual mode - waiting {self.config['training_interval']} seconds...")
+            logger.info("You can now use CodeAssist at http://localhost:3000")
+            time.sleep(self.config['training_interval'])
 
         # Trigger training
         success = self.trigger_training()
@@ -171,6 +236,10 @@ class CodeAssistAutomation:
         logger.info(f"  Training Interval: {self.config['training_interval']} seconds")
         logger.info(f"  Max Cycles: {self.config['max_cycles']} (0 = infinite)")
         logger.info(f"  Auto Upload: {self.config['auto_upload']}")
+        logger.info(f"  Full Automation: {self.config.get('full_automation', False)}")
+        if self.config.get('full_automation'):
+            logger.info(f"  Problem Difficulty: {self.config.get('problem_difficulty', 'mixed')}")
+            logger.info(f"  Max Problems/Cycle: {self.config.get('max_problems_per_cycle', 10)}")
         logger.info("")
 
         try:

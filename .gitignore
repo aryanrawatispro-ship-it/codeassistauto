@@ -4,6 +4,7 @@
 # Logs
 *.log
 training_automation.log
+auto_solver.log
 automation.out
 
 # CodeAssist repository (cloned during setup)

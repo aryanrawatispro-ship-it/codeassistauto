@@ -1,0 +1,7 @@
+# CodeAssist Automation Requirements
+
+# Web automation
+selenium>=4.15.0
+
+# Optional: For better browser management
+webdriver-manager>=4.0.0

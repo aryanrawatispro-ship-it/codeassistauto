@@ -2,6 +2,10 @@
 
 Automated training pipeline for [Gensyn CodeAssist](https://github.com/gensyn-ai/codeassist) - an AI coding assistant that learns from your interactions.
 
+## 🚀 NEW: Full Automation Mode
+
+Now includes **complete hands-free operation** - automatically solves coding problems and trains the model without any manual intervention! See [FULL_AUTOMATION.md](FULL_AUTOMATION.md) for details.
+
 ## What This Automates
 
 CodeAssist normally requires manual intervention to trigger training cycles (pressing Ctrl+C). This automation suite handles:
@@ -10,6 +14,7 @@ CodeAssist normally requires manual intervention to trigger training cycles (pre
 - ✅ **Environment Configuration** - Easy setup of HuggingFace tokens and training parameters
 - ✅ **Automated Training Cycles** - Runs CodeAssist for specified intervals and triggers training automatically
 - ✅ **Continuous Learning** - Multiple training cycles without manual intervention
+- ✅ **🆕 Full Automation Mode** - Auto-solve problems with AI (no manual coding needed)
 - ✅ **Logging & Monitoring** - Complete logs of all training sessions
 
 ## Quick Start
@@ -19,6 +24,9 @@ CodeAssist normally requires manual intervention to trigger training cycles (pre
 ```bash
 chmod +x setup.sh
 ./setup.sh
+
+# Install Python dependencies (required for full automation)
+pip3 install -r requirements.txt
 ```
 
 This will install:
@@ -26,6 +34,7 @@ This will install:
 - Python 3.10+ (validates version)
 - UV package manager
 - CodeAssist repository
+- Python packages (selenium, etc.)
 
 ### 2. Configure Settings
 
@@ -39,6 +48,9 @@ This will prompt you for:
 - **Training Interval** - How long to run before each training cycle (default: 30 minutes)
 - **Max Training Cycles** - Number of cycles to run (0 = infinite, default: 10)
 - **Auto-upload** - Whether to upload trained models to HuggingFace (default: true)
+- **🆕 Full Automation** - Enable auto-solving of problems (default: false)
+- **Problem Difficulty** - easy/medium/hard/mixed (if full automation enabled)
+- **Max Problems/Cycle** - How many problems to solve per cycle
 
 ### 3. Run Automation
 
@@ -62,9 +74,30 @@ HUGGINGFACE_TOKEN=your_token_here
 TRAINING_INTERVAL=1800        # 30 minutes in seconds
 MAX_TRAINING_CYCLES=10         # Number of cycles (0 = infinite)
 AUTO_UPLOAD=true              # Upload to HuggingFace after training
+
+# Full automation mode (optional)
+FULL_AUTOMATION=true          # Enable auto-solving
+PROBLEM_DIFFICULTY=mixed      # easy, medium, hard, or mixed
+MAX_PROBLEMS_PER_CYCLE=10     # Max problems per cycle
 ```
 
 You can edit this file directly or run `./configure.sh` again to update settings.
+
+### Two Modes of Operation
+
+#### Manual Mode (Default)
+- **You code** while CodeAssist runs
+- Training triggers automatically after interval
+- Model learns from **your edits** and coding style
+
+#### Full Automation Mode (New!)
+- **AI codes automatically** via browser automation
+- Selects problems, accepts AI suggestions, submits
+- Training triggers automatically after interval
+- Model learns from **AI-generated data**
+- **Zero manual intervention required**
+
+👉 See [FULL_AUTOMATION.md](FULL_AUTOMATION.md) for complete guide
 
 ## How It Works
 

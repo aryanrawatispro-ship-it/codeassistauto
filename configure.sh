@@ -109,11 +109,70 @@ setup_automation_config() {
         AUTO_UPLOAD=$NEW_UPLOAD
     fi
 
+    echo ""
+    echo -e "${YELLOW}=== Full Automation Mode ===${NC}"
+    echo "Enable this to automatically solve problems without manual intervention."
+    echo ""
+
+    # Full automation mode
+    if grep -q "FULL_AUTOMATION=" "$CONFIG_FILE" 2>/dev/null; then
+        FULL_AUTO=$(grep "FULL_AUTOMATION=" "$CONFIG_FILE" | cut -d'=' -f2)
+        echo "Current full automation setting: $FULL_AUTO"
+    else
+        FULL_AUTO="false"
+        echo "Setting default full automation: $FULL_AUTO"
+    fi
+
+    read -p "Enable full automation (auto-solve problems)? (true/false, press Enter to keep current): " NEW_FULL_AUTO
+    if [ -n "$NEW_FULL_AUTO" ]; then
+        FULL_AUTO=$NEW_FULL_AUTO
+    fi
+
+    # If full automation is enabled, configure problem settings
+    if [ "$FULL_AUTO" = "true" ]; then
+        echo ""
+        echo "Full automation enabled - configuring problem settings..."
+
+        # Problem difficulty
+        if grep -q "PROBLEM_DIFFICULTY=" "$CONFIG_FILE" 2>/dev/null; then
+            DIFFICULTY=$(grep "PROBLEM_DIFFICULTY=" "$CONFIG_FILE" | cut -d'=' -f2)
+            echo "Current difficulty: $DIFFICULTY"
+        else
+            DIFFICULTY="mixed"
+            echo "Setting default difficulty: $DIFFICULTY"
+        fi
+
+        read -p "Problem difficulty (easy/medium/hard/mixed, press Enter to keep current): " NEW_DIFFICULTY
+        if [ -n "$NEW_DIFFICULTY" ]; then
+            DIFFICULTY=$NEW_DIFFICULTY
+        fi
+
+        # Max problems per cycle
+        if grep -q "MAX_PROBLEMS_PER_CYCLE=" "$CONFIG_FILE" 2>/dev/null; then
+            MAX_PROBLEMS=$(grep "MAX_PROBLEMS_PER_CYCLE=" "$CONFIG_FILE" | cut -d'=' -f2)
+            echo "Current max problems per cycle: $MAX_PROBLEMS"
+        else
+            MAX_PROBLEMS=10
+            echo "Setting default max problems per cycle: $MAX_PROBLEMS"
+        fi
+
+        read -p "Max problems per cycle (press Enter to keep current): " NEW_MAX_PROBLEMS
+        if [ -n "$NEW_MAX_PROBLEMS" ]; then
+            MAX_PROBLEMS=$NEW_MAX_PROBLEMS
+        fi
+    else
+        DIFFICULTY="mixed"
+        MAX_PROBLEMS=10
+    fi
+
     # Save configuration
     {
         grep -v "TRAINING_INTERVAL=" "$CONFIG_FILE" 2>/dev/null || true
         grep -v "MAX_TRAINING_CYCLES=" "$CONFIG_FILE" 2>/dev/null || true
         grep -v "AUTO_UPLOAD=" "$CONFIG_FILE" 2>/dev/null || true
+        grep -v "FULL_AUTOMATION=" "$CONFIG_FILE" 2>/dev/null || true
+        grep -v "PROBLEM_DIFFICULTY=" "$CONFIG_FILE" 2>/dev/null || true
+        grep -v "MAX_PROBLEMS_PER_CYCLE=" "$CONFIG_FILE" 2>/dev/null || true
     } > "${CONFIG_FILE}.tmp" 2>/dev/null || true
 
     {
@@ -121,6 +180,9 @@ setup_automation_config() {
         echo "TRAINING_INTERVAL=$TRAINING_INTERVAL"
         echo "MAX_TRAINING_CYCLES=$MAX_CYCLES"
         echo "AUTO_UPLOAD=$AUTO_UPLOAD"
+        echo "FULL_AUTOMATION=$FULL_AUTO"
+        echo "PROBLEM_DIFFICULTY=$DIFFICULTY"
+        echo "MAX_PROBLEMS_PER_CYCLE=$MAX_PROBLEMS"
     } > "$CONFIG_FILE"
 
     rm -f "${CONFIG_FILE}.tmp"
