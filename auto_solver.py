@@ -30,20 +30,23 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 class CodeAssistAutoSolver:
-    def __init__(self, headless=True, problem_difficulty='mixed'):
+    def __init__(self, headless=True, problem_difficulty='mixed', start_problem_num=1):
         """
         Initialize the auto-solver
 
         Args:
             headless: Run browser in headless mode (no GUI)
             problem_difficulty: 'easy', 'medium', 'hard', or 'mixed'
+            start_problem_num: Starting problem number for algo.monster
         """
         self.headless = headless
         self.problem_difficulty = problem_difficulty
         self.driver = None
         self.wait = None
-        self.base_url = "http://localhost:3000"
+        self.base_url = "https://algo.monster/liteproblems"
         self.problems_solved = 0
+        self.current_problem_num = start_problem_num
+        self.skipped_problems = []
 
     def setup_driver(self):
         """Setup Selenium WebDriver with Chrome"""
@@ -68,115 +71,108 @@ class CodeAssistAutoSolver:
             logger.error("Make sure Chrome and chromedriver are installed")
             return False
 
-    def login(self, retries=3):
-        """Login to CodeAssist"""
-        logger.info("Logging in to CodeAssist...")
-
-        for attempt in range(retries):
-            try:
-                self.driver.get(self.base_url)
-                time.sleep(2)
-
-                # Wait for login form or dashboard
-                try:
-                    # Check if already logged in (dashboard visible)
-                    self.wait.until(
-                        EC.presence_of_element_located((By.CSS_SELECTOR, "[data-testid='dashboard'], .dashboard, #dashboard"))
-                    )
-                    logger.info("✓ Already logged in")
-                    return True
-                except TimeoutException:
-                    pass
-
-                # Try to find and fill login form
-                try:
-                    # Look for common login form elements
-                    username_field = self.driver.find_element(By.CSS_SELECTOR,
-                        "input[type='text'], input[name='username'], input[name='email'], input[placeholder*='username' i], input[placeholder*='email' i]")
-                    password_field = self.driver.find_element(By.CSS_SELECTOR,
-                        "input[type='password'], input[name='password']")
-
-                    # Use default credentials or environment variables
-                    username = os.getenv('CODEASSIST_USERNAME', 'demo')
-                    password = os.getenv('CODEASSIST_PASSWORD', 'demo')
-
-                    username_field.send_keys(username)
-                    password_field.send_keys(password)
-                    password_field.send_keys(Keys.RETURN)
-
-                    time.sleep(3)
-                    logger.info("✓ Login successful")
-                    return True
-
-                except NoSuchElementException:
-                    # No login form found, might be auto-logged in
-                    logger.info("✓ No login required or already authenticated")
-                    return True
-
-            except Exception as e:
-                logger.warning(f"Login attempt {attempt + 1} failed: {e}")
-                time.sleep(2)
-
-        logger.error("Failed to login after multiple attempts")
-        return False
-
-    def select_problem(self):
-        """Select a random problem based on difficulty preference"""
-        logger.info(f"Selecting problem (difficulty: {self.problem_difficulty})...")
-
+    def check_for_errors(self):
+        """Check if page has errors (404, problem not found, etc.)"""
         try:
-            # Wait for problems list to load
-            time.sleep(2)
+            # Check for 404 or error messages
+            page_text = self.driver.find_element(By.TAG_NAME, 'body').text.lower()
 
-            # Determine difficulty to use
-            if self.problem_difficulty == 'mixed':
-                difficulty = random.choice(['easy', 'medium', 'hard'])
-            else:
-                difficulty = self.problem_difficulty
-
-            logger.info(f"Looking for {difficulty} problems...")
-
-            # Try multiple strategies to find problems
-            selectors = [
-                f"[data-difficulty='{difficulty}']",
-                f".problem-{difficulty}",
-                f"[class*='{difficulty}']",
-                ".problem-card",
-                ".problem-item",
-                "button[role='button']",
-                "a[href*='problem']"
+            error_keywords = [
+                'page not found',
+                '404',
+                'not found',
+                'error',
+                'does not exist',
+                'unavailable'
             ]
 
-            problem_element = None
-            for selector in selectors:
-                try:
-                    elements = self.driver.find_elements(By.CSS_SELECTOR, selector)
-                    if elements:
-                        problem_element = random.choice(elements)
-                        logger.info(f"Found problem using selector: {selector}")
-                        break
-                except:
-                    continue
-
-            if problem_element:
-                problem_element.click()
-                time.sleep(2)
-                logger.info("✓ Problem selected")
-                return True
-            else:
-                # Fallback: just click anything that looks like a problem
-                clickable = self.driver.find_elements(By.CSS_SELECTOR, "button, a, .card")
-                if clickable:
-                    random.choice(clickable).click()
-                    time.sleep(2)
-                    logger.info("✓ Problem selected (fallback)")
+            for keyword in error_keywords:
+                if keyword in page_text:
+                    logger.warning(f"Page error detected: '{keyword}' found")
                     return True
 
-        except Exception as e:
-            logger.error(f"Failed to select problem: {e}")
+            # Check for error elements
+            error_selectors = [
+                ".error",
+                ".not-found",
+                "[class*='error']",
+                "[class*='404']"
+            ]
+
+            for selector in error_selectors:
+                try:
+                    error_elem = self.driver.find_element(By.CSS_SELECTOR, selector)
+                    if error_elem.is_displayed():
+                        logger.warning(f"Error element found: {selector}")
+                        return True
+                except:
+                    pass
+
             return False
 
-        logger.warning("Could not find any problems to select")
+        except Exception as e:
+            logger.warning(f"Error checking for page errors: {e}")
+            return False
+
+    def select_problem(self):
+        """Navigate directly to algo.monster problem by number"""
+        max_retries = 10  # Try up to 10 different problem numbers
+
+        for attempt in range(max_retries):
+            problem_url = f"{self.base_url}/{self.current_problem_num}"
+            logger.info(f"Navigating to problem #{self.current_problem_num}: {problem_url}")
+
+            try:
+                self.driver.get(problem_url)
+                time.sleep(3)  # Wait for page to load
+
+                # Check if page has errors
+                if self.check_for_errors():
+                    logger.warning(f"Problem #{self.current_problem_num} has errors, skipping...")
+                    self.skipped_problems.append(self.current_problem_num)
+                    self.current_problem_num += 1
+                    continue
+
+                # Check if problem loaded successfully
+                try:
+                    # Look for problem content indicators
+                    problem_indicators = [
+                        "h1", "h2", ".problem", ".question",
+                        "[class*='problem']", "[class*='description']"
+                    ]
+
+                    found_problem = False
+                    for selector in problem_indicators:
+                        try:
+                            elem = self.driver.find_element(By.CSS_SELECTOR, selector)
+                            if elem and elem.text.strip():
+                                found_problem = True
+                                break
+                        except:
+                            continue
+
+                    if found_problem:
+                        logger.info(f"✓ Problem #{self.current_problem_num} loaded successfully")
+                        return True
+                    else:
+                        logger.warning(f"Problem #{self.current_problem_num} - no content found, skipping...")
+                        self.skipped_problems.append(self.current_problem_num)
+                        self.current_problem_num += 1
+                        continue
+
+                except Exception as e:
+                    logger.warning(f"Problem #{self.current_problem_num} - error loading: {e}")
+                    self.skipped_problems.append(self.current_problem_num)
+                    self.current_problem_num += 1
+                    continue
+
+            except Exception as e:
+                logger.error(f"Failed to navigate to problem #{self.current_problem_num}: {e}")
+                self.skipped_problems.append(self.current_problem_num)
+                self.current_problem_num += 1
+                continue
+
+        logger.error(f"Failed to find valid problem after {max_retries} attempts")
         return False
 
     def wait_for_ai_suggestions(self, timeout=30):
@@ -258,8 +254,52 @@ class CodeAssistAutoSolver:
             logger.error(f"Failed to accept suggestions: {e}")
             return False
 
+    def check_solution_errors(self):
+        """Check if submitted solution has errors"""
+        try:
+            time.sleep(2)  # Wait for submission result
+
+            page_text = self.driver.find_element(By.TAG_NAME, 'body').text.lower()
+
+            error_indicators = [
+                'error',
+                'failed',
+                'wrong answer',
+                'incorrect',
+                'runtime error',
+                'compilation error',
+                'time limit exceeded',
+                'memory limit exceeded'
+            ]
+
+            for indicator in error_indicators:
+                if indicator in page_text:
+                    logger.warning(f"Solution error detected: '{indicator}'")
+                    return True
+
+            # Check for error UI elements
+            error_ui = [
+                ".error", ".failed", ".incorrect",
+                "[class*='error']", "[class*='fail']"
+            ]
+
+            for selector in error_ui:
+                try:
+                    elem = self.driver.find_element(By.CSS_SELECTOR, selector)
+                    if elem.is_displayed() and 'error' in elem.text.lower():
+                        logger.warning("Error UI element found")
+                        return True
+                except:
+                    pass
+
+            return False
+
+        except Exception as e:
+            logger.warning(f"Error checking solution status: {e}")
+            return False
+
     def submit_solution(self):
-        """Submit the solution"""
+        """Submit the solution and check for errors"""
         logger.info("Submitting solution...")
 
         try:
@@ -270,74 +310,101 @@ class CodeAssistAutoSolver:
                 "[data-testid='submit']",
                 ".submit-button",
                 "#submit",
-                "button.primary"
+                "button.primary",
+                "button"
             ]
 
             submit_button = None
             for selector in submit_selectors:
                 try:
-                    submit_button = self.driver.find_element(By.CSS_SELECTOR, selector)
-                    break
+                    buttons = self.driver.find_elements(By.CSS_SELECTOR, selector)
+                    for btn in buttons:
+                        if 'submit' in btn.text.lower() or 'run' in btn.text.lower():
+                            submit_button = btn
+                            break
+                    if submit_button:
+                        break
                 except:
                     continue
 
-            if not submit_button:
-                # Fallback: find any button with "submit" text
-                buttons = self.driver.find_elements(By.TAG_NAME, "button")
-                for btn in buttons:
-                    if "submit" in btn.text.lower():
-                        submit_button = btn
-                        break
-
             if submit_button:
                 submit_button.click()
-                time.sleep(2)
+                time.sleep(3)
+
+                # Check if solution has errors
+                if self.check_solution_errors():
+                    logger.warning(f"Solution for problem #{self.current_problem_num} has errors, skipping...")
+                    self.skipped_problems.append(self.current_problem_num)
+                    self.current_problem_num += 1
+                    return False
+
                 self.problems_solved += 1
-                logger.info(f"✓ Solution submitted (Total: {self.problems_solved})")
+                logger.info(f"✓ Solution submitted successfully (Total: {self.problems_solved})")
+                self.current_problem_num += 1  # Move to next problem
                 return True
             else:
-                logger.warning("Submit button not found, pressing Enter as fallback")
-                editor = self.driver.find_element(By.CSS_SELECTOR, "textarea, .monaco-editor")
-                editor.send_keys(Keys.CONTROL + Keys.RETURN)
-                self.problems_solved += 1
-                return True
+                logger.warning("Submit button not found, trying Enter key")
+                try:
+                    editor = self.driver.find_element(By.CSS_SELECTOR, "textarea, input[type='text']")
+                    editor.send_keys(Keys.RETURN)
+                    time.sleep(2)
+
+                    if not self.check_solution_errors():
+                        self.problems_solved += 1
+                        self.current_problem_num += 1
+                        return True
+                except:
+                    pass
+
+                logger.error("Could not submit solution")
+                self.skipped_problems.append(self.current_problem_num)
+                self.current_problem_num += 1
+                return False
 
         except Exception as e:
             logger.error(f"Failed to submit solution: {e}")
+            self.skipped_problems.append(self.current_problem_num)
+            self.current_problem_num += 1
             return False
 
     def solve_problem(self):
         """Complete workflow: select, wait for AI, accept, submit"""
-        logger.info("=== Starting problem solve workflow ===")
+        logger.info(f"=== Starting problem #{self.current_problem_num} solve workflow ===")
 
         try:
-            # Step 1: Select problem
+            # Step 1: Navigate to problem
             if not self.select_problem():
-                logger.error("Failed to select problem")
+                logger.error("Failed to load valid problem")
                 return False
 
             # Step 2: Wait for AI to generate code
             time.sleep(3)  # Initial wait for page load
 
-            if not self.wait_for_ai_suggestions():
-                logger.warning("No AI suggestions received, trying anyway...")
+            if not self.wait_for_ai_suggestions(timeout=45):
+                logger.warning(f"No AI suggestions for problem #{self.current_problem_num - 1}, skipping...")
+                self.skipped_problems.append(self.current_problem_num - 1)
+                return False
 
             # Step 3: Accept AI suggestions
             time.sleep(2)
             if not self.accept_suggestions():
-                logger.warning("Failed to accept suggestions")
+                logger.warning(f"Failed to accept suggestions for problem #{self.current_problem_num - 1}, skipping...")
+                self.skipped_problems.append(self.current_problem_num - 1)
+                return False
 
             # Step 4: Submit solution
             time.sleep(1)
             if not self.submit_solution():
-                logger.error("Failed to submit solution")
+                logger.warning("Submission failed or had errors, already skipped")
                 return False
 
-            logger.info("✓ Problem solved successfully")
+            logger.info(f"✓ Problem #{self.current_problem_num - 1} solved successfully")
             return True
 
         except Exception as e:
             logger.error(f"Error in solve workflow: {e}")
+            self.skipped_problems.append(self.current_problem_num)
+            self.current_problem_num += 1
             return False
 
     def continuous_solve(self, duration_seconds=1800, problems_per_session=10):
@@ -374,7 +441,12 @@ class CodeAssistAutoSolver:
             time.sleep(delay)
 
         elapsed = time.time() - start_time
-        logger.info(f"\n=== Session complete: {self.problems_solved} problems in {elapsed:.0f}s ===")
+        logger.info(f"\n=== Session complete ===")
+        logger.info(f"  Problems solved: {self.problems_solved}")
+        logger.info(f"  Problems skipped: {len(self.skipped_problems)}")
+        if self.skipped_problems:
+            logger.info(f"  Skipped problem numbers: {self.skipped_problems}")
+        logger.info(f"  Total time: {elapsed:.0f}s")
 
     def cleanup(self):
         """Clean up resources"""
@@ -395,26 +467,31 @@ def main():
     parser.add_argument('--visible', action='store_true',
                         help='Run browser in visible mode (overrides headless)')
     parser.add_argument('--difficulty', choices=['easy', 'medium', 'hard', 'mixed'],
-                        default='mixed', help='Problem difficulty preference')
+                        default='hard', help='Problem difficulty preference')
     parser.add_argument('--duration', type=int, default=1800,
                         help='Duration to run in seconds (default: 1800 = 30 min)')
     parser.add_argument('--max-problems', type=int, default=10,
                         help='Maximum problems to solve per session')
+    parser.add_argument('--start-num', type=int, default=1,
+                        help='Starting problem number (default: 1)')
 
     args = parser.parse_args()
 
     headless = args.headless and not args.visible
 
-    solver = CodeAssistAutoSolver(headless=headless, problem_difficulty=args.difficulty)
+    solver = CodeAssistAutoSolver(
+        headless=headless,
+        problem_difficulty=args.difficulty,
+        start_problem_num=args.start_num
+    )
 
     try:
         if not solver.setup_driver():
             logger.error("Failed to setup driver")
             sys.exit(1)
 
-        if not solver.login():
-            logger.error("Failed to login")
-            sys.exit(1)
+        logger.info(f"Starting from problem #{args.start_num}")
+        logger.info(f"Target: {args.max_problems} {args.difficulty} problems")
 
         solver.continuous_solve(
             duration_seconds=args.duration,
